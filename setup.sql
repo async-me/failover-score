@@ -35,6 +35,15 @@ create table if not exists public.leads (
 
 create index if not exists leads_created_at_idx on public.leads (created_at desc);
 
+-- Nomor WhatsApp buat ngirim Report (mulai 2 Des 2026). Disimpan dalam format 628xxxx.
+-- Boleh kosong buat lead lama.
+alter table public.leads add column if not exists wa text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'leads_wa_format') then
+    alter table public.leads add constraint leads_wa_format check (wa is null or wa ~ '^628[0-9]{7,11}$');
+  end if;
+end $$;
+
 create or replace function public.touch_updated_at()
 returns trigger
 language plpgsql
@@ -88,6 +97,7 @@ declare
   v_code     text;
   v_try      int := 0;
   v_alphabet text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  v_wa       text := regexp_replace(coalesce(p->>'wa', ''), '[^0-9]', '', 'g');
 begin
   if coalesce(p->>'consent', '') <> 'true' then
     raise exception 'consent_required';
@@ -128,11 +138,23 @@ begin
     raise exception 'form_too_large';
   end if;
 
+  -- 0812..., 62812..., +62 812..., atau 812... jadi 62812...
+  if v_wa = '' then
+    v_wa := null;                                     -- halaman versi lama belum ngirim nomor
+  else
+    if v_wa ~ '^0' then v_wa := '62' || substr(v_wa, 2);
+    elsif v_wa ~ '^8' then v_wa := '62' || v_wa;
+    end if;
+    if v_wa !~ '^628[0-9]{7,11}$' then
+      raise exception 'invalid_wa';
+    end if;
+  end if;
+
   loop
     v_code := 'FP-' || (select string_agg(substr(v_alphabet, 1 + floor(random() * 32)::int, 1), '') from generate_series(1, 4));
     begin
-      insert into public.leads (code, source, answers, score, name, age, form, consent, consent_at)
-      values (v_code, v_source, v_answers, v_score, v_name, v_age, coalesce(p->'form', '{}'::jsonb), true, now());
+      insert into public.leads (code, source, answers, score, name, age, form, wa, consent, consent_at)
+      values (v_code, v_source, v_answers, v_score, v_name, v_age, coalesce(p->'form', '{}'::jsonb), v_wa, true, now());
       return v_code;
     exception when unique_violation then
       v_try := v_try + 1;

@@ -142,3 +142,13 @@ dl.kv dd{margin:0; font-weight:600}
   .recap th{white-space:normal; vertical-align:bottom}
   .recap td:first-child{overflow-wrap:anywhere}
 }
+
+/* kotak WhatsApp di detail lead */
+.btn.wa{background:#1fa855; color:#fff; text-decoration:none}
+.contact{border:1.5px solid #1fa855; background:#effaf3; border-radius:14px; padding:14px 16px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; margin:14px 0}
+.contact .lbl{display:block; font-size:12px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#137a3d}
+.contact b{font-size:20px; font-weight:800; letter-spacing:.02em}
+.contact .cacts{display:flex; gap:8px; flex-wrap:wrap}
+.contact .note{flex-basis:100%; margin:0}
+.note.nowa{margin:14px 0; padding:12px 14px; border-radius:12px; background:var(--tint)}
+.pill.wa{background:#dff5e7; color:#137a3d}

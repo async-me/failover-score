@@ -229,8 +229,10 @@
 
         ${q(8, "Kamu lebih nyaman dengan yang mana?", `<div class="grid3" role="radiogroup">${PREF.map(([k, l]) => chip("pref-" + k, "pref:" + k, f.pref === k, l, true)).join("")}</div>`)}
 
+        ${q(9, "Report-nya dikirim ke WhatsApp mana?", `<div class="field"><label for="f-wa">Nomor WhatsApp</label><input class="input" id="f-wa" type="tel" data-text="wa" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="0812 3456 7890" value="${esc(f.wa || "")}" aria-describedby="f-wa-help"></div><span class="tiny" id="f-wa-help">Aku yang chat duluan ke nomor ini buat ngirim Report. Cuma chat, nggak ditelepon.</span>`, "f-wa")}
+
         <section class="fsec"><p class="small" style="margin:0">Form ini sengaja nggak nanya riwayat kesehatan. Jadi nggak perlu tulis data kesehatan di sini.</p>
-          <label class="consent" for="f-consent"><input type="checkbox" id="f-consent" ${f.consent ? "checked" : ""}>Aku setuju jawaban ini dipakai ${esc(CFG.OWNER_NAME)} buat nyusun Report-ku, dan disimpan paling lama 1 tahun.</label>
+          <label class="consent" for="f-consent"><input type="checkbox" id="f-consent" ${f.consent ? "checked" : ""}>Aku setuju jawaban dan nomor WhatsApp ini dipakai ${esc(CFG.OWNER_NAME)} buat nyusun dan ngirim Report-ku, disimpan paling lama 1 tahun, dan bisa aku minta hapus kapan aja.</label>
           <div class="hp" aria-hidden="true"><label for="f-website">Website</label><input id="f-website" data-text="__hp" tabindex="-1" autocomplete="off" value="${esc(S.hp)}"></div>
         </section>
         ${S.error ? `<p class="err" role="alert">${esc(S.error)}</p>` : ""}
@@ -241,23 +243,31 @@
       const deadline = addWorkdays(new Date(), +CFG.REPORT_WORKDAYS || 2);
       const msg = "Halo " + CFG.OWNER_NAME + ", aku mau Report Failover Score. Kode: " + S.code;
       const num = String(CFG.WHATSAPP_NUMBER || "").replace(/\D/g, "");
-      const wa = num ? `<a class="btn wa" id="to-wa" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Kirim kode lewat WhatsApp</a><span class="tiny" style="text-align:center">Pesannya udah keisi otomatis. Kamu tinggal tekan kirim.</span>`
-                     : `<p class="err" style="margin:0">Nomor WhatsApp belum diisi di config.js.</p>`;
+      const wa = num ? `<a class="btn alt" id="to-wa" href="https://wa.me/${num}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Chat aku duluan</a><span class="tiny" style="text-align:center">Opsional. Kalau mau Report-nya lebih cepat, chat aku sekarang.</span>` : "";
       return `<div class="scr"><div class="pad">
         <div class="bar">${WM}</div>
         <div class="stack" style="gap:14px;padding-top:8px"><div class="okmark">${CHECK("#0b7a72", 26)}</div>
-          <h1 class="h1" tabindex="-1">Form masuk! Satu langkah lagi.</h1><p class="p">Kirim kode ini ke WhatsApp aku. Report-nya nanti aku kirim di chat yang sama.</p></div>
-        <div class="codebox"><span class="small">Kode kamu</span><b>${esc(S.code)}</b></div>
+          <h1 class="h1" tabindex="-1">Beres! Report-nya aku kirim ke WhatsApp kamu.</h1><p class="p">Nggak perlu ngapa-ngapain lagi. Aku chat duluan ke nomor di bawah.</p></div>
+        <div class="facts"><div><span>Dikirim ke</span><b>${esc(waShown())}</b></div><div><span>Dari</span><b>WhatsApp Business ${esc(CFG.OWNER_NAME)}</b></div><div><span>Paling lambat</span><b>${fmt(deadline, {weekday:"long", day:"numeric", month:"long"})}</b></div><div><span>Kode kamu</span><b>${esc(S.code)}</b></div></div>
         <div class="stack">${wa}</div>
-        <div class="facts"><div><span>Dikirim lewat</span><b>WhatsApp Business ${esc(CFG.OWNER_NAME)}</b></div><div><span>Paling lambat</span><b>${fmt(deadline, {weekday:"long", day:"numeric", month:"long"})}</b></div><div><span>Isinya</span><b>Report tertulis, sekitar 5 menit baca</b></div></div>
         ${CFG.RUNBOOK_URL ? `<div class="note foot"><b>Sambil nunggu: Family Runbook</b><p>Template gratis buat nyatet semua info penting keluarga di satu tempat. Enak diisi bareng pasangan.</p><a class="tbtn teal" id="runbook" href="${esc(CFG.RUNBOOK_URL)}" target="_blank" rel="noopener" style="align-self:flex-start">Get the template</a></div>` : ""}
       </div></div>`;
     }
   };
 
   /* ---------- form ---------- */
-  function canSubmit(){ return !!((S.form.name || "").trim() && S.form.consent); }
-  function submitHint(){ return canSubmit() ? `Report dikirim lewat WhatsApp, maksimal ${+CFG.REPORT_WORKDAYS || 2} hari kerja.` : "Isi nama panggilan dan centang persetujuan dulu."; }
+  /* Nomor HP Indonesia: 0812..., 62812..., +62 812..., atau 812... Disimpan di database sebagai 62812... */
+  function waDigits(){ return String(S.form.wa || "").replace(/\D/g, ""); }
+  function waOk(){ return /^(0|62)?8\d{7,11}$/.test(waDigits()); }
+  function waShown(){ return waDigits().replace(/^62/, "0").replace(/^8/, "08").replace(/^(\d{4})(\d{4})(\d+)$/, "$1 $2 $3"); }
+  function canSubmit(){ return !!((S.form.name || "").trim() && waOk() && S.form.consent); }
+  function submitHint(){
+    if (canSubmit()) return `Report aku kirim ke WhatsApp kamu, maksimal ${+CFG.REPORT_WORKDAYS || 2} hari kerja.`;
+    const miss = [];
+    if (!(S.form.name || "").trim()) miss.push("nama panggilan");
+    if (!waOk()) miss.push(waDigits() ? "nomor WhatsApp yang bener (contoh 0812 3456 7890)" : "nomor WhatsApp");
+    return "Isi " + (miss.length ? miss.join(" dan ") + (S.form.consent ? "" : ", lalu centang persetujuan") : "centang persetujuan") + " dulu.";
+  }
   function updateSubmit(){
     const b = document.getElementById("f-submit"), h = document.getElementById("f-submit-hint"); if (!b) return;
     b.setAttribute("aria-disabled", canSubmit() && !S.sending ? "false" : "true");
@@ -285,7 +295,7 @@
     if (S.sending || !canSubmit()) return;
     S.sending = true; S.error = null; renderScreen(true);
     const f = S.form;
-    const payload = {name:f.name.trim(), age:String(f.age || "").trim(), answers:S.ans, score:FS.score(S.ans), source:SOURCE, consent:true, form:formPayload(f)};
+    const payload = {name:f.name.trim(), age:String(f.age || "").trim(), wa:waDigits(), answers:S.ans, score:FS.score(S.ans), source:SOURCE, consent:true, form:formPayload(f)};
     try {
       let code;
       if (S.hp){ code = "FP-0000"; }                        // isian jebakan bot terisi: pura-pura sukses, nggak dikirim
@@ -302,7 +312,8 @@
     } catch (e) {
       console.error(e);
       S.sending = false;
-      S.error = "Form-nya gagal kekirim. Cek koneksi internet, lalu tekan Submit lagi.";
+      S.error = /invalid_wa/.test(String(e && e.message)) ? "Nomor WhatsApp-nya kayaknya belum bener. Cek lagi, contohnya 0812 3456 7890."
+                                                          : "Form-nya gagal kekirim. Cek koneksi internet, lalu tekan Submit lagi.";
       renderScreen(true);
     }
   }
@@ -383,7 +394,7 @@
     if (t.dataset.text){
       if (t.dataset.text === "age") t.value = t.value.replace(/\D/g, "").slice(0, 3);
       f[t.dataset.text] = t.value;
-      if (t.dataset.text === "name") updateSubmit();
+      if (t.dataset.text === "name" || t.dataset.text === "wa") updateSubmit();
       return;
     }
     if (t.dataset.money){

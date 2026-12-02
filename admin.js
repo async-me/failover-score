@@ -7,7 +7,7 @@
   "use strict";
 
   const CFG = Object.assign({OWNER_NAME:"Bayu", REPORT_WORKDAYS:2}, window.FS_CONFIG || {});
-  const {QUESTIONS, LAYERS, INCOME, BUDGET, COMMUTE, DEBT_TYPES, PREF} = window.FS;
+  const {QUESTIONS, LAYERS, INCOME_ALL:INCOME, BUDGET, COMMUTE, DEBT_TYPES, PREF} = window.FS;
   const STATUS = [["baru","Baru"],["dihubungi","Dihubungi"],["report_dikirim","Report dikirim"],["check_up","Check-up"],["proposal","Proposal"],["closing","Closing"],["belum_sekarang","Belum sekarang"]];
   const OPEN = {baru:1, dihubungi:1};        // status yang masih nunggu Report
 
@@ -32,6 +32,10 @@
     if (m < 10080) return Math.round(m / 1440) + " hari lalu";
     return new Date(d).toLocaleDateString("id-ID", {day:"numeric", month:"short"});
   }
+  /* nomor disimpan 628...; ditampilkan 0812 3456 7890 */
+  function waShown(n){ return String(n || "").replace(/^62/, "0").replace(/^(\d{4})(\d{4})(\d+)$/, "$1 $2 $3"); }
+  function waHello(lead){ return "Halo Kak " + (lead.name || "").trim() + ", aku " + CFG.OWNER_NAME + " dari Failover Plan. Kakak udah isi Failover Score dan minta Report (kode " + lead.code + "). Report-nya aku kirim di sini ya."; }
+  function waLink(lead){ return "https://wa.me/" + lead.wa + "?text=" + encodeURIComponent(waHello(lead)); }
   function due(lead){ return addWorkdays(lead.created_at, +CFG.REPORT_WORKDAYS || 2); }
   function isLate(lead){ return OPEN[lead.status] && Date.now() > due(lead); }
   function formOf(lead){
@@ -102,6 +106,7 @@
     const out = [];
     out.push("Failover Score " + lead.code);
     out.push("Nama: " + lead.name + (lead.age ? ", " + lead.age : ""));
+    if (lead.wa) out.push("WhatsApp: " + waShown(lead.wa));
     out.push("Masuk: " + when(lead.created_at) + (lead.source ? " (sumber: " + lead.source + ")" : ""));
     out.push("Score: " + sc + "/100 (" + FS.status(sc).label + ")");
     const pr = prioOf(lead);
@@ -278,21 +283,21 @@
     const prio = new Map(V.leads.map(l => [l.id, prioOf(l)]));
     const counts = {all:V.leads.length, late:V.leads.filter(isLate).length, prio:V.leads.filter(l => prio.get(l.id).level === "high").length};
     STATUS.forEach(([k]) => { counts[k] = V.leads.filter(l => l.status === k).length; });
-    const q = V.q.trim().toLowerCase();
+    const q = V.q.trim().toLowerCase(), qd = q.replace(/\D/g, "").length >= 4 ? q.replace(/\D/g, "") : "";
     const inFilter = l => V.filter === "all" || (V.filter === "late" ? isLate(l) : V.filter === "prio" ? prio.get(l.id).level === "high" : l.status === V.filter);
     const shown = V.leads.filter(l => inFilter(l) &&
-      (!q || l.code.toLowerCase().includes(q) || (l.name || "").toLowerCase().includes(q)));
+      (!q || l.code.toLowerCase().includes(q) || (l.name || "").toLowerCase().includes(q) || (qd && (l.wa || "").replace(/^62/, "0").includes(qd.replace(/^62/, "0")))));
     const fchip = (k, lbl) => `<button type="button" class="fchip" aria-pressed="${V.filter === k}" data-filter="${k}">${lbl}<span>${counts[k] || 0}</span></button>`;
     const items = shown.map(l => {
       const sc = l.score == null ? FS.score(ansOf(l)) : l.score;
       const pill = isLate(l) ? '<span class="pill late">Lewat janji</span>' : l.status === "baru" ? '<span class="pill new">Baru</span>' : l.status === "closing" ? '<span class="pill won">Closing</span>' : `<span class="pill">${esc(statusLabel(l.status))}</span>`;
-      return `<button type="button" class="item" data-sel="${esc(l.id)}" aria-current="${V.sel === l.id}"><span class="nm">${esc(l.name)}${l.age ? ", " + esc(l.age) : ""}</span><span class="sc">${sc == null ? "–" : sc}</span>
+      return `<button type="button" class="item" data-sel="${esc(l.id)}" aria-current="${V.sel === l.id}"><span class="nm">${esc(l.name)}${l.age ? ", " + esc(l.age) : ""}${l.wa ? ' <span class="pill wa">WA</span>' : ""}</span><span class="sc">${sc == null ? "–" : sc}</span>
         <span class="meta"><b>${esc(l.code)}</b><span>${rel(l.created_at)}</span>${l.source ? `<span>${esc(l.source)}</span>` : ""}${prioPill(prio.get(l.id))}${pill}</span></button>`;
     }).join("");
     const lead = V.leads.find(l => l.id === V.sel);
     $root.innerHTML = `
       <div class="bar">
-        <input class="input search" id="q" type="search" placeholder="Cari kode atau nama" value="${esc(V.q)}" aria-label="Cari kode atau nama">
+        <input class="input search" id="q" type="search" placeholder="Cari kode, nama, atau nomor WA" value="${esc(V.q)}" aria-label="Cari kode, nama, atau nomor WA">
         <button type="button" class="btn alt" data-act="reload" ${V.busy ? "disabled" : ""}>${V.busy ? "Memuat..." : "Muat ulang"}</button>
       </div>
       ${recapHtml()}
@@ -360,6 +365,10 @@
           <p class="sub">Janji Report: ${dueDate.toLocaleDateString("id-ID", {weekday:"long", day:"numeric", month:"long"})}${isLate(lead) ? ' <span class="pill late">Lewat janji</span>' : ""}</p></div>
         <div><div class="bigscore">${sc == null ? "–" : sc}<small>/100</small></div><span>${sc == null ? "" : FS.status(sc).label}</span></div>
       </div>
+      ${lead.wa ? `<section class="contact"><div><span class="lbl">WhatsApp</span><b>${esc(waShown(lead.wa))}</b></div>
+        <div class="cacts"><a class="btn wa" href="${esc(waLink(lead))}" target="_blank" rel="noopener">Chat di WA</a><button type="button" class="btn alt" data-act="copy-wa">Salin nomor</button></div>
+        <p class="note">Pesan pembuka udah keisi: nyebut nama, kode, dan bahwa dia yang minta Report. Setelah chat, ganti status jadi Dihubungi.</p></section>`
+        : '<p class="note nowa">Lead ini masuk sebelum form minta nomor WhatsApp. Kamu cuma bisa nunggu dia chat duluan pakai kodenya.</p>'}
       ${prioBox(prioOf(lead))}
 
       <section><h3>Status dan catatan</h3>
@@ -465,6 +474,7 @@
         render(); if (V.recap.open && !V.recap.rows) loadRecap(); break;
       case "save": save(); break;
       case "copy": if (lead) copy(summary(lead)); break;
+      case "copy-wa": if (lead && lead.wa) copy(waShown(lead.wa).replace(/ /g, ""), "Nomor disalin"); break;
       case "copy-report": { const t = document.getElementById("d-report"); if (t) copy(t.value, "Report disalin. Tempel di chat WhatsApp-nya, lalu ganti status jadi Report dikirim."); break; }
       case "reset-report": V.report = null; render(); break;
       case "close": V.open = false; render(); break;
